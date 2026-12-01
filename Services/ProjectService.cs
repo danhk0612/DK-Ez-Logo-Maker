@@ -17,9 +17,26 @@ public sealed class ProjectService
     public void Save(string path, LogoProject project)
     {
         project.Version = LogoProject.CurrentVersion;
-        Directory.CreateDirectory(Path.GetDirectoryName(path) ?? ".");
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        Directory.CreateDirectory(directory);
+        var temporaryPath = Path.Combine(directory, Path.GetRandomFileName());
+        var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (file)
+            {
+                WriteProject(file, project);
+            }
+            File.Move(temporaryPath, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporaryPath);
+        }
+    }
 
-        using var file = File.Create(path);
+    private static void WriteProject(Stream file, LogoProject project)
+    {
         using var zip = new ZipArchive(file, ZipArchiveMode.Create);
 
         if (project.Image.RuntimeBytes is { Length: > 0 } bytes)
