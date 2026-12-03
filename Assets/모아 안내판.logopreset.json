@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "모아 안내판 · 가로 2줄",
+  "canvas": { "width": 200, "height": 60, "background": "#FFFFFF" },
+  "layout": { "padding": 8, "logoPosition": "left", "logoSize": 42, "gap": 8 },
+  "text": {
+    "fontFamily": "맑은 고딕",
+    "maxLines": 2,
+    "autoShrink": true,
+    "minimumFontSize": 10,
+    "lineGap": 3,
+    "firstLine": { "fontSize": 17, "fontWeight": 700, "color": "#173C36" },
+    "secondLine": { "fontSize": 12, "fontWeight": 400, "color": "#455E59" }
+  },
+  "logo": {
+    "mediaType": "image/png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAYAAABV7bNHAAAB/klEQVR4nO2cO27DMBBEJSGA77IXSZ06VU6WKnXqXIR3UeXABuSfPkNT2l3KOwO4cCGL8zTcpShDbVOow+fHsdmR+p/ftuS49pWhbAGrjQSmBFQXFU6uty4qnFyPXWQ4OV676HCQ5xGgiHCWvN8BigxnjsEFEOFcdcsCtvnoOgNiesYamDBBQAQE1HJ6LYsJAiIgIALSBpS+38+f2rTVuFYV6TQxAPn6a7z1OK41YypOUJq5Ot5pmjr/mjGp1KDkBGnpvKVjUivSyRiS1vlUu1gygqR5HvU2n5Qhaf++yTooKZmwSKjZQjFtbMZq+pqupNNGpiwbgPmtRlppzro78l7MA5CApX1pCtBxGrc5agmSjSF5wFGfYrIRJC84JjVIVkLyhFNNkU6V7gyYAZKMq/wIIweOxd6TWYLkCUi1wDGfYlKQpNLf2W0NkpXmrLd0XYq0FJr02O9262LypFmvhwGubV4yTXs+KXFfBwkw7/0YyR3QFIThuzeck96aSiQzkLxVRYJqFgEBERAQAQEREBABAREQEP/lCsQEAREQEAEBERAQAQF1pW8kiKATGyYIiIByAHGajTUwYYKALoCYoqtuWdwliJCaEYPRFIsMqZ/wPlmDIkLqZzzPFulIkPoFr4tdrA8ACXmEbb5/YUg53viSN6DidBx29iqd0pnwD7p4zlFjyi0tAAAAAElFTkSuQmCC"
+  },
+  "output": { "format": "png", "scalePercent": 100 }
+}

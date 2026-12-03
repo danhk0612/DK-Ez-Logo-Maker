@@ -4,9 +4,11 @@ namespace DKEzLogoMaker.Models;
 
 public sealed class LogoProject
 {
-    public const int CurrentVersion = 3;
+    public const int CurrentVersion = 4;
 
     public int Version { get; set; } = CurrentVersion;
+    public double ExportScale { get; set; } = 100;
+    public double LogoGap { get; set; } = 8;
     public CanvasSettings Canvas { get; set; } = new();
     public BackgroundSettings Background { get; set; } = new();
     public TextSettings Text { get; set; } = new();
@@ -35,8 +37,9 @@ public sealed class LogoProject
 
 public sealed class CanvasSettings
 {
-    public int Width { get; set; } = 512;
-    public int Height { get; set; } = 256;
+    public int Padding { get; set; }
+    public int Width { get; set; } = 200;
+    public int Height { get; set; } = 60;
 }
 
 public enum BackgroundMode
@@ -64,18 +67,28 @@ public sealed class BackgroundSettings
 
 public sealed class TextSettings
 {
-    public string Value { get; set; } = "DK Logo";
+    public string SecondLine { get; set; } = "";
+    public double SecondSize { get; set; } = 12;
+    public string SecondColor { get; set; } = "#455E59";
+    public string SecondWeight { get; set; } = "Normal";
+    public double LineGap { get; set; } = 2;
+    public double MinimumSize { get; set; } = 9;
+    public double? MaxWidth { get; set; }
+    public bool AutoShrink { get; set; } = true;
+    public string Value { get; set; } = string.Empty;
     public string FontFamily { get; set; } = "Segoe UI";
-    public double Size { get; set; } = 64;
+    public double Size { get; set; } = 18;
     public string Weight { get; set; } = "Bold";
     public double Spacing { get; set; } = 0;
     public string Color { get; set; } = "#20242A";
-    public double CenterX { get; set; } = 256;
-    public double CenterY { get; set; } = 128;
+    public double CenterX { get; set; } = 100;
+    public double CenterY { get; set; } = 30;
 }
 
 public sealed class ImageSettings
 {
+    public string Removal { get; set; } = "None";
+    public bool Trim { get; set; }
     public string? SourceFileName { get; set; }
     public string? EmbeddedAssetName { get; set; }
 
@@ -85,8 +98,8 @@ public sealed class ImageSettings
     public double ScaleYPercent { get; set; } = 100;
     public bool PreserveAspectRatio { get; set; } = true;
 
-    public double CenterX { get; set; } = 256;
-    public double CenterY { get; set; } = 128;
+    public double CenterX { get; set; } = 100;
+    public double CenterY { get; set; } = 30;
 
     [JsonIgnore]
     public string? RuntimeSourcePath { get; set; }
