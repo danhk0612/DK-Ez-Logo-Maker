@@ -14,7 +14,9 @@ if ($LASTEXITCODE) { throw '앱 게시 실패' }
 
 $name = 'DK-Ez-Logo-Maker-win-x64.msi'
 $installer = Join-Path $release $name
-& $Wix build (Join-Path $PSScriptRoot 'installer/Product.wxs') -arch x64 -d "AppVersion=$version" -d "PublishDir=$publish" -intermediateFolder (Join-Path $PSScriptRoot 'obj/installer') -o $installer
+# The managed PE contains the same Win32 icon group as the bundled EXE, without its runtime payload.
+$iconSource = Join-Path $PSScriptRoot 'bin/Release/net10.0-windows/win-x64/DK Ez Logo Maker.dll'
+& $Wix build (Join-Path $PSScriptRoot 'installer/Product.wxs') -arch x64 -d "AppVersion=$version" -d "PublishDir=$publish" -d "EditorIconSource=$iconSource" -intermediateFolder (Join-Path $PSScriptRoot 'obj/installer') -o $installer
 if ($LASTEXITCODE) { throw 'MSI 빌드 실패' }
 if ($SignUpdate) {
     $key = [Security.Cryptography.CngKey]::Open('DK-Ez-Logo-Maker.Release.v2')

@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>DK Ez Logo Maker</AssemblyName>
-    <Version>2.0.0</Version>
+    <Version>2.0.1</Version>
     <RootNamespace>DKEzLogoMaker</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

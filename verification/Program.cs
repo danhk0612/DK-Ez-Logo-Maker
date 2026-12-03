@@ -91,10 +91,12 @@ internal static class Program
         handler.Tag = "v1.9.9";
         Check(await UpdateRelease.Find(http, installed, null, default) != null, "new release is available");
         Check(await UpdateRelease.Find(http, installed, handler.Tag, default) == null, "skip survives another check");
-        handler.Tag = "v2.0.0";
+        var version = typeof(LogoProject).Assembly.GetName().Version!;
+        var current = new Version(version.Major, version.Minor, version.Build);
+        handler.Tag = $"v{current}";
         var next = await UpdateRelease.Find(http, installed, "v1.9.9", default);
         Check(next != null, "later version after skip");
-        Check(await UpdateRelease.Find(http, new Version(2, 0, 0), null, default) == null, "current version is silent");
+        Check(await UpdateRelease.Find(http, current, null, default) == null, "current version is silent");
         if (releaseFolder == null) return;
         var msi = await next!.Download(http, default);
         Check(File.Exists(msi), "download and verify official signed MSI");
