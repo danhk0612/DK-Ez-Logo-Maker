@@ -14,7 +14,7 @@ public sealed class SettingsService
 
     public string SettingsDirectory { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "DK Ez Logo Maker");
+        "DK Ez Logo Maker", "2");
 
     public string SettingsPath => Path.Combine(SettingsDirectory, "settings.json");
 
@@ -37,6 +37,12 @@ public sealed class SettingsService
     public void Save(AppSettings settings)
     {
         Directory.CreateDirectory(SettingsDirectory);
-        File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
+        var temp = Path.Combine(SettingsDirectory, Path.GetRandomFileName());
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOptions));
+            File.Move(temp, SettingsPath, true);
+        }
+        finally { File.Delete(temp); }
     }
 }

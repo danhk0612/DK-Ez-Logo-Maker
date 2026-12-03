@@ -74,18 +74,19 @@ public sealed class ProjectService
                 ?? throw new InvalidDataException("프로젝트 정보를 읽을 수 없습니다.");
         }
 
-        project.UpgradeIfNeeded();
+        if (project.Version != LogoProject.CurrentVersion || project.Canvas == null || project.Image == null
+            || project.Text == null || project.Background == null)
+            throw new InvalidDataException("지원하는 2.0 프로젝트 형식이 아닙니다.");
 
         if (!string.IsNullOrWhiteSpace(project.Image.EmbeddedAssetName))
         {
             var assetEntry = zip.GetEntry(project.Image.EmbeddedAssetName);
-            if (assetEntry is not null)
-            {
-                using var assetStream = assetEntry.Open();
-                using var memory = new MemoryStream();
-                assetStream.CopyTo(memory);
-                project.Image.RuntimeBytes = memory.ToArray();
-            }
+            if (assetEntry is null) throw new InvalidDataException("프로젝트에 원본 이미지가 없습니다.");
+            if (assetEntry.Length > 256L * 1024 * 1024) throw new InvalidDataException("내장 이미지가 256MB를 초과합니다.");
+            using var assetStream = assetEntry.Open();
+            using var memory = new MemoryStream();
+            assetStream.CopyTo(memory);
+            project.Image.RuntimeBytes = memory.ToArray();
         }
 
         return project;

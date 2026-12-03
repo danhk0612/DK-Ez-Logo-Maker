@@ -1,0 +1,1 @@
+build-release.cmd -text whitespace=trailing-space,cr-at-eol

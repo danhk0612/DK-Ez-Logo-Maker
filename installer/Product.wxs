@@ -1,0 +1,29 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="DK Ez Logo Maker" Manufacturer="danhk0612" Version="$(var.AppVersion)"
+           UpgradeCode="30F69D5C-F40C-4F47-A89B-A8B0E8CADC5C" Scope="perUser" Language="1042">
+    <SummaryInformation Description="DK Ez Logo Maker Windows x64"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of DK Ez Logo Maker is already installed."/>
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium"/>
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="DK Ez Logo Maker">
+          <Component Id="EditorComponent" Guid="A5382F62-430F-42A0-A326-988127687293">
+            <File Id="EditorExe" Source="$(var.PublishDir)\DK Ez Logo Maker.exe" KeyPath="yes">
+              <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="DK Ez Logo Maker"
+                        Advertise="yes" WorkingDirectory="INSTALLFOLDER"/>
+            </File>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder"/>
+    <Feature Id="Complete" Title="DK Ez Logo Maker" Level="1">
+      <ComponentRef Id="EditorComponent"/>
+    </Feature>
+    <Property Id="DKRELAUNCH" Secure="yes"/>
+    <CustomAction Id="RestartEditor" FileRef="EditorExe" ExeCommand="" Return="asyncNoWait" Impersonate="yes"/>
+    <InstallExecuteSequence>
+      <Custom Action="RestartEditor" After="InstallFinalize" Condition="DKRELAUNCH = 1 AND NOT REMOVE"/>
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

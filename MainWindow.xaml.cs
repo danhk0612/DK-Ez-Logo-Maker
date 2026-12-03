@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private double _startCenterX;
     private double _startCenterY;
     private double _startTextSize;
+    private double _startSecondSize;
     private double _startImageScaleX;
     private double _startImageScaleY;
     private Rect _startBounds;
@@ -74,7 +75,9 @@ public partial class MainWindow : Window
         LoadFonts();
         _settings = _settingsService.Load();
         RestoreWindowSettings();
-        RestoreEditorState();
+        ApplyProjectToUi(_project);
+        RenderPreview();
+        ContentRendered += CheckForUpdate;
         SetPreviewZoom(_settings.PreviewZoom, false);
     }
 
@@ -99,34 +102,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RestoreEditorState()
-    {
-        _project = _settings.EditorState ?? LogoProject.CreateDefault();
-        _project.UpgradeIfNeeded();
-
-        if (!string.IsNullOrWhiteSpace(_settings.LastImagePath) && File.Exists(_settings.LastImagePath))
-        {
-            try
-            {
-                _project.Image.RuntimeBytes = File.ReadAllBytes(_settings.LastImagePath);
-                _project.Image.RuntimeSourcePath = _settings.LastImagePath;
-                _project.Image.SourceFileName = Path.GetFileName(_settings.LastImagePath);
-            }
-            catch
-            {
-                _project.Image.RuntimeBytes = null;
-                _project.Image.RuntimeSourcePath = null;
-            }
-        }
-
-        ApplyProjectToUi(_project);
-        _isDirty = false;
-        _currentProjectPath = null;
-        _selectedElement = SelectedElement.None;
-        UpdateTitle();
-        RenderPreview();
-    }
-
     private void ApplyProjectToUi(LogoProject project)
     {
         project.UpgradeIfNeeded();
@@ -142,6 +117,16 @@ public partial class MainWindow : Window
             BackgroundColor2Box.Text = project.Background.Color2;
             SelectComboByTag(GradientDirectionCombo, project.Background.Direction.ToString());
 
+            PaddingBox.Text = project.Canvas.Padding.ToString();
+            SecondLineBox.Text = project.Text.SecondLine;
+            SecondSizeBox.Text = FormatNumber(project.Text.SecondSize);
+            SecondColorBox.Text = project.Text.SecondColor;
+            MinimumBox.Text = FormatNumber(project.Text.MinimumSize);
+            ShrinkBox.IsChecked = project.Text.AutoShrink;
+            LineGapBox.Text = FormatNumber(project.Text.LineGap);
+            GapBox.Text = FormatNumber(project.LogoGap);
+            SelectComboByTag(RemovalBox, project.Image.Removal);
+            TrimBox.IsChecked = project.Image.Trim;
             TextValueBox.Text = project.Text.Value;
             FontFamilyCombo.Text = project.Text.FontFamily;
             TextSizeBox.Text = FormatNumber(project.Text.Size);
@@ -178,8 +163,11 @@ public partial class MainWindow : Window
         var project = new LogoProject
         {
             Version = LogoProject.CurrentVersion,
+            ExportScale = _project.ExportScale,
+            LogoGap = ParseDouble(GapBox.Text, _project.LogoGap, 0, 8192),
             Canvas = new CanvasSettings
             {
+                Padding = ParseInt(PaddingBox.Text, _project.Canvas.Padding, 0, (Math.Min(width, height) - 1) / 2),
                 Width = width,
                 Height = height
             },
@@ -193,6 +181,14 @@ public partial class MainWindow : Window
             Text = new TextSettings
             {
                 Value = TextValueBox.Text ?? string.Empty,
+                SecondLine = SecondLineBox.Text,
+                SecondColor = NormalizeColorText(SecondColorBox.Text, _project.Text.SecondColor),
+                SecondWeight = _project.Text.SecondWeight,
+                SecondSize = ParseDouble(SecondSizeBox.Text, _project.Text.SecondSize, 1, 2048),
+                LineGap = ParseDouble(LineGapBox.Text, _project.Text.LineGap, 0, 512),
+                MinimumSize = ParseDouble(MinimumBox.Text, _project.Text.MinimumSize, 1, 2048),
+                AutoShrink = ShrinkBox.IsChecked == true,
+                MaxWidth = _project.Text.MaxWidth,
                 FontFamily = string.IsNullOrWhiteSpace(FontFamilyCombo.Text) ? "Segoe UI" : FontFamilyCombo.Text.Trim(),
                 Size = ParseDouble(TextSizeBox.Text, _project.Text.Size, 0.1, 2048),
                 Weight = GetSelectedTag(FontWeightCombo) ?? _project.Text.Weight,
@@ -219,6 +215,8 @@ public partial class MainWindow : Window
 
         return new ImageSettings
         {
+            Removal = GetSelectedTag(RemovalBox) ?? "None",
+            Trim = TrimBox.IsChecked == true,
             SourceFileName = _project.Image.SourceFileName,
             EmbeddedAssetName = _project.Image.EmbeddedAssetName,
             ScalePercent = scaleX,
@@ -277,10 +275,12 @@ public partial class MainWindow : Window
             PreviewImage.Width = _project.Canvas.Width;
             PreviewImage.Height = _project.Canvas.Height;
             PreviewImage.Source = _renderer.Render(_project);
+            ActualImage.Source = PreviewImage.Source;
             CanvasInfoText.Text = $"{_project.Canvas.Width} × {_project.Canvas.Height} px";
             StatusText.Text = _currentProjectPath is null
                 ? "새 작업"
                 : Path.GetFileName(_currentProjectPath);
+            if (_renderer.OverflowMessage(_project) is string warning) StatusText.Text = warning;
             UpdateSelectionVisual();
         }
         catch (Exception ex)
@@ -300,21 +300,7 @@ public partial class MainWindow : Window
         if (!ConfirmDiscardIfNeeded())
             return;
 
-        var previous = ReadProjectFromUi();
-        previous.Version = LogoProject.CurrentVersion;
-        previous.Text.CenterX = previous.Canvas.Width / 2.0;
-        previous.Text.CenterY = previous.Canvas.Height / 2.0;
-        previous.Image = new ImageSettings
-        {
-            ScalePercent = previous.Image.ScaleXPercent,
-            ScaleXPercent = previous.Image.ScaleXPercent,
-            ScaleYPercent = previous.Image.ScaleYPercent,
-            PreserveAspectRatio = previous.Image.PreserveAspectRatio,
-            CenterX = previous.Canvas.Width / 2.0,
-            CenterY = previous.Canvas.Height / 2.0
-        };
-
-        _project = previous;
+        _project = LogoProject.CreateDefault();
         _currentProjectPath = null;
         _isDirty = false;
         _selectedElement = SelectedElement.None;
@@ -332,7 +318,7 @@ public partial class MainWindow : Window
         var dialog = new OpenFileDialog
         {
             Title = "DK Ez Logo Maker 프로젝트 열기",
-            Filter = "DK Ez Logo Maker 프로젝트 (*.dklm)|*.dklm|모든 파일 (*.*)|*.*",
+            Filter = "DK Ez Logo Maker 프로젝트 (*.logoproject)|*.logoproject|모든 파일 (*.*)|*.*",
             InitialDirectory = ExistingDirectoryOrNull(_settings.LastProjectDirectory)
         };
 
@@ -341,10 +327,12 @@ public partial class MainWindow : Window
 
         try
         {
-            _project = _projectService.Load(dialog.FileName);
+            var opened = _projectService.Load(dialog.FileName);
+            ConstrainProjectToCanvas(opened);
+            _renderer.Render(opened);
+            _project = opened;
             _currentProjectPath = dialog.FileName;
             _settings.LastProjectDirectory = Path.GetDirectoryName(dialog.FileName);
-            _settings.LastImagePath = null;
             _isDirty = false;
             _selectedElement = SelectedElement.None;
             ApplyProjectToUi(_project);
@@ -368,10 +356,10 @@ public partial class MainWindow : Window
             var dialog = new SaveFileDialog
             {
                 Title = "프로젝트 저장",
-                Filter = "DK Ez Logo Maker 프로젝트 (*.dklm)|*.dklm",
-                DefaultExt = ".dklm",
+                Filter = "DK Ez Logo Maker 프로젝트 (*.logoproject)|*.logoproject",
+                DefaultExt = ".logoproject",
                 AddExtension = true,
-                FileName = string.IsNullOrWhiteSpace(path) ? "logo-project.dklm" : Path.GetFileName(path),
+                FileName = string.IsNullOrWhiteSpace(path) ? "logo-project.logoproject" : Path.GetFileName(path),
                 InitialDirectory = ExistingDirectoryOrNull(_settings.LastProjectDirectory)
             };
 
@@ -406,7 +394,7 @@ public partial class MainWindow : Window
         var options = new ExportOptionsWindow(
             _project.Canvas.Width,
             _project.Canvas.Height,
-            _settings.LastExportScalePercent,
+            _project.ExportScale,
             _settings.LastExportScalingMode)
         {
             Owner = this
@@ -415,7 +403,7 @@ public partial class MainWindow : Window
         if (options.ShowDialog() != true)
             return;
 
-        _settings.LastExportScalePercent = options.ScalePercent;
+        if (_project.ExportScale != options.ScalePercent) { _project.ExportScale = options.ScalePercent; _isDirty = true; UpdateTitle(); }
         _settings.LastExportScalingMode = options.ScalingModeName;
 
         var suggested = !string.IsNullOrWhiteSpace(_currentProjectPath)
@@ -467,21 +455,7 @@ public partial class MainWindow : Window
 
         try
         {
-            _project = ReadProjectFromUi();
-            _project.Image.RuntimeBytes = File.ReadAllBytes(dialog.FileName);
-            _project.Image.RuntimeSourcePath = dialog.FileName;
-            _project.Image.SourceFileName = Path.GetFileName(dialog.FileName);
-            _project.Image.EmbeddedAssetName = null;
-            _settings.LastImagePath = dialog.FileName;
-            _settings.LastImageDirectory = Path.GetDirectoryName(dialog.FileName);
-            ConstrainProjectToCanvas(_project);
-            _isDirty = true;
-            _selectedElement = SelectedElement.Image;
-            ImageFileNameText.Text = _project.Image.SourceFileName;
-            SyncGeometryControlsToProject();
-            RenderPreview();
-            UpdateTitle();
-            ScheduleSettingsSave();
+            LoadImageFile(dialog.FileName);
         }
         catch (Exception ex)
         {
@@ -496,7 +470,6 @@ public partial class MainWindow : Window
         _project.Image.RuntimeSourcePath = null;
         _project.Image.SourceFileName = null;
         _project.Image.EmbeddedAssetName = null;
-        _settings.LastImagePath = null;
         _isDirty = true;
         if (_selectedElement == SelectedElement.Image)
             _selectedElement = SelectedElement.None;
@@ -639,6 +612,7 @@ public partial class MainWindow : Window
             _startCenterX = _project.Text.CenterX;
             _startCenterY = _project.Text.CenterY;
             _startTextSize = _project.Text.Size;
+            _startSecondSize = _project.Text.SecondSize;
         }
         else if (_selectedElement == SelectedElement.Image)
         {
@@ -952,6 +926,7 @@ public partial class MainWindow : Window
             ratio = Math.Clamp(ratio, 0.001, Math.Max(0.001, maxRatio));
 
             _project.Text.Size = Math.Clamp(_startTextSize * ratio, 0.1, 2048.0);
+            _project.Text.SecondSize = Math.Clamp(_startSecondSize * ratio, 0.1, 2048.0);
             var newWidth = _startBounds.Width * ratio;
             var newHeight = _startBounds.Height * ratio;
             var (centerX, centerY) = GetResizedCenter(newWidth, newHeight, movesLeft, movesRight, movesTop, movesBottom);
@@ -1035,6 +1010,7 @@ public partial class MainWindow : Window
             if (_selectedElement == SelectedElement.Text)
             {
                 TextSizeBox.Text = FormatNumber(_project.Text.Size);
+                SecondSizeBox.Text = FormatNumber(_project.Text.SecondSize);
                 TextCenterXBox.Text = FormatNumber(_project.Text.CenterX);
                 TextCenterYBox.Text = FormatNumber(_project.Text.CenterY);
             }
@@ -1216,11 +1192,11 @@ public partial class MainWindow : Window
         MarkInteractiveChange();
     }
 
-    private static double GetAlignedCenter(string mode, double elementSize, double canvasSize)
+    private double GetAlignedCenter(string mode, double elementSize, double canvasSize)
         => mode switch
         {
-            "Start" => elementSize / 2.0,
-            "End" => canvasSize - elementSize / 2.0,
+            "Start" => _project.Canvas.Padding + elementSize / 2.0,
+            "End" => canvasSize - _project.Canvas.Padding - elementSize / 2.0,
             _ => canvasSize / 2.0
         };
 
@@ -1245,6 +1221,7 @@ public partial class MainWindow : Window
             CanvasWidthBox.Text = _project.Canvas.Width.ToString(CultureInfo.InvariantCulture);
             CanvasHeightBox.Text = _project.Canvas.Height.ToString(CultureInfo.InvariantCulture);
             TextSizeBox.Text = FormatNumber(_project.Text.Size);
+            SecondSizeBox.Text = FormatNumber(_project.Text.SecondSize);
             TextSpacingBox.Text = FormatNumber(_project.Text.Spacing);
             TextCenterXBox.Text = FormatNumber(_project.Text.CenterX);
             TextCenterYBox.Text = FormatNumber(_project.Text.CenterY);
@@ -1266,41 +1243,19 @@ public partial class MainWindow : Window
         project.Canvas.Width = Math.Clamp(project.Canvas.Width, 1, 8192);
         project.Canvas.Height = Math.Clamp(project.Canvas.Height, 1, 8192);
 
+        project.Canvas.Padding = Math.Clamp(project.Canvas.Padding, 0, (Math.Min(project.Canvas.Width, project.Canvas.Height) - 1) / 2);
         ConstrainTextToCanvas(project);
         ConstrainImageToCanvas(project);
     }
 
     private void ConstrainTextToCanvas(LogoProject project)
     {
-        if (string.IsNullOrEmpty(project.Text.Value))
-        {
-            project.Text.CenterX = Math.Clamp(project.Text.CenterX, 0, project.Canvas.Width);
-            project.Text.CenterY = Math.Clamp(project.Text.CenterY, 0, project.Canvas.Height);
-            return;
-        }
-
-        project.Text.Size = Math.Clamp(project.Text.Size, 0.1, 2048.0);
         var bounds = _renderer.GetTextBounds(project);
-
-        if (!bounds.IsEmpty && (bounds.Width > project.Canvas.Width || bounds.Height > project.Canvas.Height))
-        {
-            var ratio = Math.Min(project.Canvas.Width / Math.Max(bounds.Width, 0.001), project.Canvas.Height / Math.Max(bounds.Height, 0.001));
-            project.Text.Size = Math.Max(0.1, project.Text.Size * Math.Min(1.0, ratio) * 0.999);
-            bounds = _renderer.GetTextBounds(project);
-        }
-
-        if (!bounds.IsEmpty && bounds.Width > project.Canvas.Width && project.Text.Value.Length > 1)
-        {
-            var excess = bounds.Width - project.Canvas.Width;
-            project.Text.Spacing = Math.Max(-200.0, project.Text.Spacing - excess / (project.Text.Value.Length - 1));
-            bounds = _renderer.GetTextBounds(project);
-        }
-
         if (bounds.IsEmpty)
             return;
 
-        project.Text.CenterX = ClampCenter(project.Text.CenterX, bounds.Width, project.Canvas.Width);
-        project.Text.CenterY = ClampCenter(project.Text.CenterY, bounds.Height, project.Canvas.Height);
+        project.Text.CenterX = ClampCenter(project.Text.CenterX, bounds.Width, project.Canvas.Width, project.Canvas.Padding);
+        project.Text.CenterY = ClampCenter(project.Text.CenterY, bounds.Height, project.Canvas.Height, project.Canvas.Padding);
     }
 
     private void ConstrainImageToCanvas(LogoProject project)
@@ -1311,27 +1266,29 @@ public partial class MainWindow : Window
         if (project.Image.PreserveAspectRatio)
             project.Image.ScaleYPercent = project.Image.ScaleXPercent;
 
+        int width = project.Canvas.Width - 2 * project.Canvas.Padding;
+        int height = project.Canvas.Height - 2 * project.Canvas.Padding;
         var bounds = _renderer.GetImageBounds(project);
         if (!bounds.IsEmpty)
         {
-            if (project.Image.PreserveAspectRatio && (bounds.Width > project.Canvas.Width || bounds.Height > project.Canvas.Height))
+            if (project.Image.PreserveAspectRatio && (bounds.Width > width || bounds.Height > height))
             {
-                var ratio = Math.Min(project.Canvas.Width / Math.Max(bounds.Width, 0.001), project.Canvas.Height / Math.Max(bounds.Height, 0.001));
+                var ratio = Math.Min(width / Math.Max(bounds.Width, 0.001), height / Math.Max(bounds.Height, 0.001));
                 project.Image.ScaleXPercent = Math.Max(0.001, project.Image.ScaleXPercent * Math.Min(1.0, ratio));
                 project.Image.ScaleYPercent = Math.Max(0.001, project.Image.ScaleYPercent * Math.Min(1.0, ratio));
                 bounds = _renderer.GetImageBounds(project);
             }
             else if (!project.Image.PreserveAspectRatio)
             {
-                if (bounds.Width > project.Canvas.Width)
-                    project.Image.ScaleXPercent = Math.Max(0.001, project.Image.ScaleXPercent * project.Canvas.Width / Math.Max(bounds.Width, 0.001));
-                if (bounds.Height > project.Canvas.Height)
-                    project.Image.ScaleYPercent = Math.Max(0.001, project.Image.ScaleYPercent * project.Canvas.Height / Math.Max(bounds.Height, 0.001));
+                if (bounds.Width > width)
+                    project.Image.ScaleXPercent = Math.Max(0.001, project.Image.ScaleXPercent * width / Math.Max(bounds.Width, 0.001));
+                if (bounds.Height > height)
+                    project.Image.ScaleYPercent = Math.Max(0.001, project.Image.ScaleYPercent * height / Math.Max(bounds.Height, 0.001));
                 bounds = _renderer.GetImageBounds(project);
             }
 
-            project.Image.CenterX = ClampCenter(project.Image.CenterX, bounds.Width, project.Canvas.Width);
-            project.Image.CenterY = ClampCenter(project.Image.CenterY, bounds.Height, project.Canvas.Height);
+            project.Image.CenterX = ClampCenter(project.Image.CenterX, bounds.Width, project.Canvas.Width, project.Canvas.Padding);
+            project.Image.CenterY = ClampCenter(project.Image.CenterY, bounds.Height, project.Canvas.Height, project.Canvas.Padding);
         }
         else
         {
@@ -1350,23 +1307,23 @@ public partial class MainWindow : Window
 
         if (_selectedElement == SelectedElement.Text)
         {
-            _project.Text.CenterX = ClampCenter(_project.Text.CenterX, bounds.Width, _project.Canvas.Width);
-            _project.Text.CenterY = ClampCenter(_project.Text.CenterY, bounds.Height, _project.Canvas.Height);
+            _project.Text.CenterX = ClampCenter(_project.Text.CenterX, bounds.Width, _project.Canvas.Width, _project.Canvas.Padding);
+            _project.Text.CenterY = ClampCenter(_project.Text.CenterY, bounds.Height, _project.Canvas.Height, _project.Canvas.Padding);
         }
         else if (_selectedElement == SelectedElement.Image)
         {
-            _project.Image.CenterX = ClampCenter(_project.Image.CenterX, bounds.Width, _project.Canvas.Width);
-            _project.Image.CenterY = ClampCenter(_project.Image.CenterY, bounds.Height, _project.Canvas.Height);
+            _project.Image.CenterX = ClampCenter(_project.Image.CenterX, bounds.Width, _project.Canvas.Width, _project.Canvas.Padding);
+            _project.Image.CenterY = ClampCenter(_project.Image.CenterY, bounds.Height, _project.Canvas.Height, _project.Canvas.Padding);
         }
     }
 
-    private static double ClampCenter(double center, double elementSize, double canvasSize)
+    private static double ClampCenter(double center, double elementSize, double canvasSize, double padding = 0)
     {
-        if (elementSize >= canvasSize)
+        if (elementSize + padding * 2 >= canvasSize)
             return canvasSize / 2.0;
 
         var half = elementSize / 2.0;
-        return Math.Clamp(center, half, canvasSize - half);
+        return Math.Clamp(center, half + padding, canvasSize - half - padding);
     }
 
     private bool ConfirmDiscardIfNeeded()
@@ -1413,19 +1370,18 @@ public partial class MainWindow : Window
             return;
 
         _project = ReadProjectFromUi();
-        _settings.EditorState = _project;
+
         _settings.WindowLeft = Left;
         _settings.WindowTop = Top;
         _settings.WindowWidth = ActualWidth;
         _settings.WindowHeight = ActualHeight;
         _settings.PreviewZoom = _previewZoom;
-        _settings.LastImagePath = _project.Image.RuntimeSourcePath;
         _settingsService.Save(_settings);
     }
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (!ConfirmDiscardIfNeeded())
+        if (!_updateClosing && !ConfirmDiscardIfNeeded())
         {
             e.Cancel = true;
             return;
@@ -1473,7 +1429,7 @@ public partial class MainWindow : Window
             : fallback;
 
     private static double ParseDouble(string? text, double fallback, double min, double max)
-        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && double.IsFinite(value)
             ? Math.Clamp(value, min, max)
             : fallback;
 

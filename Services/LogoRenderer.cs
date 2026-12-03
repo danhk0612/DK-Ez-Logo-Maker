@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Media;
@@ -33,7 +34,7 @@ public sealed class LogoRenderer
             dc.PushTransform(new ScaleTransform(scale, scale));
             DrawBackground(dc, project.Background, width, height);
             DrawImage(dc, project.Image);
-            DrawText(dc, project.Text);
+            DrawText(dc, project);
             dc.Pop();
         }
 
@@ -57,20 +58,14 @@ public sealed class LogoRenderer
 
     public Rect GetTextBounds(LogoProject project)
     {
-        if (string.IsNullOrEmpty(project.Text.Value))
-            return Rect.Empty;
-
-        var metrics = BuildTextMetrics(project.Text);
-        return new Rect(
-            project.Text.CenterX - metrics.TotalWidth / 2.0,
-            project.Text.CenterY - metrics.Height / 2.0,
-            metrics.TotalWidth,
-            metrics.Height);
+        var layout = Layout(project);
+        if (layout.Rows.Count == 0) return Rect.Empty;
+        return new Rect(project.Text.CenterX - layout.Width / 2, project.Text.CenterY - layout.Height / 2, layout.Width, layout.Height);
     }
 
     public Rect GetImageBounds(LogoProject project)
     {
-        var bitmap = LoadBitmap(project.Image.RuntimeBytes);
+        var bitmap = ImageSource(project.Image);
         if (bitmap is null)
             return Rect.Empty;
 
@@ -110,9 +105,9 @@ public sealed class LogoRenderer
         dc.DrawRectangle(new LinearGradientBrush(start, end, startPoint, endPoint), null, rect);
     }
 
-    private static void DrawImage(DrawingContext dc, ImageSettings imageSettings)
+    private void DrawImage(DrawingContext dc, ImageSettings imageSettings)
     {
-        var bitmap = LoadBitmap(imageSettings.RuntimeBytes);
+        var bitmap = ImageSource(imageSettings);
         if (bitmap is null)
             return;
 
@@ -129,36 +124,92 @@ public sealed class LogoRenderer
         dc.DrawImage(bitmap, rect);
     }
 
-    private static void DrawText(DrawingContext dc, TextSettings text)
+    private (byte[]? Bytes, string Mode, bool Trim) _cachedKey;
+    private BitmapSource? _cachedBitmap;
+
+    public BitmapSource? ImageSource(ImageSettings settings)
     {
-        if (string.IsNullOrEmpty(text.Value))
-            return;
-
-        var metrics = BuildTextMetrics(text);
-        var x = text.CenterX - metrics.TotalWidth / 2.0;
-        var y = text.CenterY - metrics.Height / 2.0;
-
-        foreach (var glyph in metrics.Glyphs)
+        var key = (settings.RuntimeBytes, settings.Removal, settings.Trim);
+        if (key != _cachedKey)
         {
-            dc.DrawText(glyph.Text, new Point(x, y));
-            x += glyph.Width + metrics.Spacing;
+            _cachedBitmap = settings.RuntimeBytes is null ? null
+                : LogoPixels.Prepare(settings.RuntimeBytes, settings.Removal, settings.Trim);
+            _cachedKey = key;
+        }
+        return _cachedBitmap;
+    }
+
+    private static TextBlockLayout Layout(LogoProject project)
+    {
+        var text = project.Text;
+        double availableWidth = Math.Max(1, Math.Min(project.Canvas.Width - 2 * project.Canvas.Padding,
+            text.MaxWidth ?? project.Canvas.Width));
+        double availableHeight = Math.Max(1, project.Canvas.Height - 2 * project.Canvas.Padding);
+        var rows = new List<TextMetrics>();
+        double factor = 1, width = 0, height = 0;
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            rows.Clear();
+            void Add(string value, double size, string color, string weight)
+            {
+                if (string.IsNullOrEmpty(value)) return;
+                double min = Math.Min(size, text.MinimumSize);
+                rows.Add(BuildTextMetrics(text, value, Math.Max(min, size * factor), color, weight));
+            }
+            Add(text.Value, text.Size, text.Color, text.Weight);
+            Add(text.SecondLine, text.SecondSize, text.SecondColor, text.SecondWeight);
+            width = rows.Count == 0 ? 0 : rows.Max(r => r.TotalWidth);
+            height = rows.Sum(r => r.Height) + Math.Max(0, rows.Count - 1) * text.LineGap;
+            if (!text.AutoShrink || (width <= availableWidth && height <= availableHeight)) break;
+            factor *= Math.Min(availableWidth / Math.Max(1, width), availableHeight / Math.Max(1, height)) * 0.995;
+        }
+        return new(rows, width, height, width > availableWidth + 0.01 || height > availableHeight + 0.01);
+    }
+
+    public string? OverflowMessage(LogoProject project)
+    {
+        var layout = Layout(project);
+        if (!layout.Overflow) return null;
+        var limit = Math.Min(project.Canvas.Width - 2 * project.Canvas.Padding, project.Text.MaxWidth ?? project.Canvas.Width);
+        var lines = layout.Rows.Select((row, i) => row.TotalWidth > limit + 0.01
+            ? (i == 0 && project.Text.Value.Length != 0 ? "첫째 줄" : "둘째 줄") : null).Where(s => s != null);
+        var label = string.Join("·", lines);
+        return label.Length > 0 ? $"{label}이 출력 폭을 넘습니다. 문구나 크기를 조정하세요." : "글자 블록이 출력 높이를 넘습니다.";
+    }
+
+    private static void DrawText(DrawingContext dc, LogoProject project)
+    {
+        var layout = Layout(project);
+        var text = project.Text;
+        double y = text.CenterY - layout.Height / 2;
+        foreach (var row in layout.Rows)
+        {
+            double x = text.CenterX - layout.Width / 2;
+            foreach (var glyph in row.Glyphs)
+            {
+                dc.DrawText(glyph.Text, new Point(x, y));
+                x += glyph.Width + row.Spacing;
+            }
+            y += row.Height + text.LineGap;
         }
     }
 
-    private static TextMetrics BuildTextMetrics(TextSettings text)
+    private sealed record TextBlockLayout(List<TextMetrics> Rows, double Width, double Height, bool Overflow);
+
+    private static TextMetrics BuildTextMetrics(TextSettings text, string value, double size, string color, string weight)
     {
         var fontFamily = new FontFamily(string.IsNullOrWhiteSpace(text.FontFamily) ? "Segoe UI" : text.FontFamily);
-        var typeface = new Typeface(fontFamily, FontStyles.Normal, ParseWeight(text.Weight), FontStretches.Normal);
-        var brush = new SolidColorBrush(ParseColor(text.Color, Colors.Black));
+        var typeface = new Typeface(fontFamily, FontStyles.Normal, ParseWeight(weight), FontStretches.Normal);
+        var brush = new SolidColorBrush(ParseColor(color, Colors.Black));
         brush.Freeze();
-        var fontSize = Math.Clamp(text.Size, 0.1, 2048);
+        var fontSize = Math.Clamp(size, 0.1, 2048);
         var spacing = Math.Clamp(text.Spacing, -200, 1000);
 
         var glyphs = new List<TextGlyph>();
         var totalWidth = 0.0;
         var maxHeight = 0.0;
 
-        foreach (var rune in text.Value.EnumerateRunes())
+        foreach (var rune in value.EnumerateRunes())
         {
             var formatted = new FormattedText(
                 rune.ToString(),
@@ -179,28 +230,6 @@ public sealed class LogoRenderer
             totalWidth += spacing * (glyphs.Count - 1);
 
         return new TextMetrics(glyphs, Math.Max(0, totalWidth), Math.Max(0, maxHeight), spacing);
-    }
-
-    private static BitmapImage? LoadBitmap(byte[]? bytes)
-    {
-        if (bytes is not { Length: > 0 })
-            return null;
-
-        try
-        {
-            var bitmap = new BitmapImage();
-            using var memory = new MemoryStream(bytes);
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.StreamSource = memory;
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static FontWeight ParseWeight(string? value) => value?.ToLowerInvariant() switch
