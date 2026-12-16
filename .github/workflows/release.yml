@@ -1,7 +1,7 @@
 name: Windows editor verification
 on:
   push:
-    branches: [main]
+    branches: [build/fit-2.1.0]
   pull_request:
     branches: [main]
 permissions:
@@ -16,3 +16,17 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Verify editing and portable files
         run: dotnet run --project verification/Verify.csproj -c Release
+
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          ./Build-Release.ps1
+          Get-FileHash publish/2.1.0/*.msi, publish/win-x64/*.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DK-Ez-Logo-Maker-2.1.0-win-x64
+          path: |
+            publish/2.1.0/*.msi
+            publish/win-x64/*.exe
+          if-no-files-found: error
