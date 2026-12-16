@@ -1,0 +1,37 @@
+name: Publish 2.1.0 manual installer
+on:
+  push:
+    branches: [release/2.1.0]
+    paths: [.github/workflows/manual-210.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49687161019
+          name: DK-Ez-Logo-Maker-2.1.0-win-x64
+      - name: Verify installer and publish for manual installation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: danhk0612/DK-Ez-Logo-Maker
+        run: |
+          set -euo pipefail
+          file=DK-Ez-Logo-Maker-win-x64.msi
+          echo '043DB0A11677A60C1FA4176912E21B50B3B0BA8D49DA30D22D64C9025BC8A3A6  2.1.0/DK-Ez-Logo-Maker-win-x64.msi' | sha256sum --check
+          test "$(gh api repos/$GH_REPO/commits/main --jq .sha)" = 'e6b1a81a17f6d82639b9546f10e305ae6c545300'
+          cat > notes.md <<'EOF'
+          ## 여백에 맞춤
+          - 이미지를 원본 비율로 확대하거나 축소해 사방 여백 안에 맞춥니다.
+          - 글자 윤곽을 기준으로 한 줄 또는 두 줄 문구를 맞춥니다.
+          - 로고·글자 함께 맞춤으로 간격을 유지하면서 좌우로 배치할 수 있습니다.
+
+          아래 MSI로 수동 설치할 수 있습니다. 자동 업데이트는 공식 업데이트 서명 후 제공됩니다.
+
+          MSI SHA-256 `043DB0A11677A60C1FA4176912E21B50B3B0BA8D49DA30D22D64C9025BC8A3A6`
+          EOF
+          gh release create v2.1.0 "2.1.0/$file" --target e6b1a81a17f6d82639b9546f10e305ae6c545300 --prerelease --latest=false --title 'DK Ez Logo Maker v2.1.0' --notes-file notes.md
