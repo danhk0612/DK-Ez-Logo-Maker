@@ -47,6 +47,41 @@ internal static class Program
             var global = LogoPixels.Prepare(ring, "Global", true);
             Check(global.PixelWidth == 5 && Alpha(global, 2, 2) == 0, "global removal and margin trim");
 
+            var fit = LogoProject.CreateDefault();
+            fit.Canvas.Padding = 5;
+            fit.Image.RuntimeBytes = ring;
+            fit.Image.PreserveAspectRatio = false;
+            fit.Image.ScaleYPercent = 20;
+            Check(renderer.Fit(fit, FitTarget.Image) == null && fit.Image.PreserveAspectRatio
+                && Math.Abs(renderer.GetImageBounds(fit).Height - 50) < 0.001
+                && fit.Image.CenterX == 100 && fit.Image.CenterY == 30, "image fits padding and restores aspect");
+            fit.Canvas.Padding = 2;
+            Check(renderer.Fit(fit, FitTarget.Image) == null && renderer.GetImageBounds(fit).Height > 55.99, "grow after reducing padding");
+            fit.Canvas.Padding = 5;
+            fit.Text.Value = "DK";
+            fit.Text.MaxWidth = 10;
+            Check(renderer.Fit(fit, FitTarget.Text) == null && fit.Text.MaxWidth == null
+                && renderer.GetTextBounds(fit).Height > 49.9 && fit.Text.Size > 18, "single line ink fills height");
+            fit.Text.Value = "모아 센터";
+            fit.Text.SecondLine = "Hello";
+            fit.Text.Size = 18;
+            fit.Text.SecondSize = 12;
+            fit.Text.Spacing = 1;
+            fit.LogoGap = 10;
+            Check(renderer.Fit(fit, FitTarget.Pair) == null, "fit pair");
+            var left = renderer.GetImageBounds(fit);
+            var right = renderer.GetTextBounds(fit);
+            Check(left.Left >= 4.999 && right.Right <= 195.001 && right.Top >= 4.999
+                && Math.Abs(right.Left - left.Right - 10) < 0.001
+                && Math.Abs(fit.Text.Size / fit.Text.SecondSize - 1.5) < 0.003
+                && fit.Text.Spacing == 1 && fit.Text.LineGap == 2, "pair margins, gap and two-line ratio");
+            var fitPath = Path.Combine(folder, "fit.logoproject");
+            new ProjectService().Save(fitPath, fit);
+            var restored = new ProjectService().Load(fitPath);
+            Check(restored.Text.UseInkBounds && renderer.GetTextBounds(restored) == right, "fit survives save and load");
+            fit.LogoGap = 200;
+            Check(renderer.Fit(fit, FitTarget.Pair) != null, "reject impossible pair gap");
+
             project.Canvas.Width = 140;
             project.Image.RuntimeBytes = ring;
             project.Text.Value = "모아 문화센터"; project.Text.SecondLine = "방문 안내";

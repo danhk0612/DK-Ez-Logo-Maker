@@ -52,11 +52,12 @@ internal static class Presets
             t.FontFamily = text.Str("fontFamily", t.FontFamily);
             t.LineGap = text.Number("lineGap", t.LineGap, 0, 512);
             t.MinimumSize = text.Number("minimumFontSize", t.MinimumSize, 1, 2048);
+            t.UseInkBounds = text["useInkBounds"]?.GetValue<bool>() ?? false;
             t.AutoShrink = text["autoShrink"]?.GetValue<bool>() ?? t.AutoShrink;
             t.Spacing = text.Number("spacing", t.Spacing, -200, 1000);
             if (text.ContainsKey("maxWidth")) t.MaxWidth = text["maxWidth"]?.GetValue<double>();
             var first = text["firstLine"]; var second = text["secondLine"];
-            t.Size = first.Number("fontSize", t.Size, 1, 2048); t.Color = first.Str("color", t.Color);
+            t.Size = first.Number("fontSize", t.Size, 0.1, 2048); t.Color = first.Str("color", t.Color);
             t.SecondSize = second.Number("fontSize", t.SecondSize, 1, 2048); t.SecondColor = second.Str("color", t.SecondColor);
             t.Weight = ReadWeight(first, t.Weight); t.SecondWeight = ReadWeight(second, t.SecondWeight);
         }
@@ -126,6 +127,7 @@ internal static class Presets
                 fontFamily = t.FontFamily,
                 spacing = t.Spacing,
                 maxWidth = t.MaxWidth,
+                useInkBounds = t.UseInkBounds,
                 autoShrink = t.AutoShrink,
                 minimumFontSize = t.MinimumSize,
                 lineGap = t.LineGap,

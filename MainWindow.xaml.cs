@@ -136,8 +136,8 @@ public partial class MainWindow : Window
             TextCenterXBox.Text = FormatNumber(project.Text.CenterX);
             TextCenterYBox.Text = FormatNumber(project.Text.CenterY);
 
-            ImageScaleXBox.Text = FormatNumber(project.Image.ScaleXPercent);
-            ImageScaleYBox.Text = FormatNumber(project.Image.ScaleYPercent);
+            ImageScaleXBox.Text = project.Image.ScaleXPercent.ToString("0.######", CultureInfo.InvariantCulture);
+            ImageScaleYBox.Text = project.Image.ScaleYPercent.ToString("0.######", CultureInfo.InvariantCulture);
             ImagePreserveAspectCheckBox.IsChecked = project.Image.PreserveAspectRatio;
             ImageCenterXBox.Text = FormatNumber(project.Image.CenterX);
             ImageCenterYBox.Text = FormatNumber(project.Image.CenterY);
@@ -187,6 +187,7 @@ public partial class MainWindow : Window
                 SecondSize = ParseDouble(SecondSizeBox.Text, _project.Text.SecondSize, 1, 2048),
                 LineGap = ParseDouble(LineGapBox.Text, _project.Text.LineGap, 0, 512),
                 MinimumSize = ParseDouble(MinimumBox.Text, _project.Text.MinimumSize, 1, 2048),
+                UseInkBounds = _project.Text.UseInkBounds,
                 AutoShrink = ShrinkBox.IsChecked == true,
                 MaxWidth = _project.Text.MaxWidth,
                 FontFamily = string.IsNullOrWhiteSpace(FontFamilyCombo.Text) ? "Segoe UI" : FontFamilyCombo.Text.Trim(),
@@ -1016,8 +1017,8 @@ public partial class MainWindow : Window
             }
             else if (_selectedElement == SelectedElement.Image)
             {
-                ImageScaleXBox.Text = FormatNumber(_project.Image.ScaleXPercent);
-                ImageScaleYBox.Text = FormatNumber(_project.Image.ScaleYPercent);
+                ImageScaleXBox.Text = _project.Image.ScaleXPercent.ToString("0.######", CultureInfo.InvariantCulture);
+                ImageScaleYBox.Text = _project.Image.ScaleYPercent.ToString("0.######", CultureInfo.InvariantCulture);
                 ImagePreserveAspectCheckBox.IsChecked = _project.Image.PreserveAspectRatio;
                 ImageCenterXBox.Text = FormatNumber(_project.Image.CenterX);
                 ImageCenterYBox.Text = FormatNumber(_project.Image.CenterY);
@@ -1225,8 +1226,8 @@ public partial class MainWindow : Window
             TextSpacingBox.Text = FormatNumber(_project.Text.Spacing);
             TextCenterXBox.Text = FormatNumber(_project.Text.CenterX);
             TextCenterYBox.Text = FormatNumber(_project.Text.CenterY);
-            ImageScaleXBox.Text = FormatNumber(_project.Image.ScaleXPercent);
-            ImageScaleYBox.Text = FormatNumber(_project.Image.ScaleYPercent);
+            ImageScaleXBox.Text = _project.Image.ScaleXPercent.ToString("0.######", CultureInfo.InvariantCulture);
+            ImageScaleYBox.Text = _project.Image.ScaleYPercent.ToString("0.######", CultureInfo.InvariantCulture);
             ImagePreserveAspectCheckBox.IsChecked = _project.Image.PreserveAspectRatio;
             ImageCenterXBox.Text = FormatNumber(_project.Image.CenterX);
             ImageCenterYBox.Text = FormatNumber(_project.Image.CenterY);

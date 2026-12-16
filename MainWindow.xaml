@@ -145,6 +145,7 @@
                                             <ComboBoxItem Tag="Global" Content="같은 색 전체 제거" />
                                         </ComboBox>
                                         <CheckBox x:Name="TrimBox" Content="바깥 여백 잘라내기" Click="EditorControl_Changed" Margin="0,8" />
+                                        <Button Content="이미지 여백에 맞춤" Tag="Image" Click="FitContent" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -211,6 +212,7 @@
                                         <TextBlock Text="최소 글자 크기" Margin="0,7,0,2" />
                                         <TextBox x:Name="MinimumBox" MaxLength="64" TextChanged="EditorControl_Changed" />
                                         <CheckBox x:Name="ShrinkBox" Content="영역에 맞춰 글자 자동 축소" Click="EditorControl_Changed" Margin="0,8" />
+                                        <Button Content="글자 여백에 맞춤" Tag="Text" Click="FitContent" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>
@@ -288,6 +290,7 @@
                                 <TextBlock Text="로고와 글자 간격 (px)" Margin="0,7,0,2" />
                                 <TextBox x:Name="GapBox" MaxLength="64" TextChanged="EditorControl_Changed" />
                                 <Button Content="로고 왼쪽 · 글자 오른쪽 정렬" Click="ArrangePair" />
+                                <Button Content="로고·글자 함께 맞춤" Tag="Pair" Click="FitContent" Margin="0,4,0,0" />
                             </StackPanel>
                         </Expander>
                     </StackPanel>

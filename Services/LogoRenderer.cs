@@ -11,6 +11,8 @@ using DKEzLogoMaker.Models;
 
 namespace DKEzLogoMaker.Services;
 
+internal enum FitTarget { Image, Text, Pair }
+
 public sealed class LogoRenderer
 {
     public BitmapSource Render(LogoProject project)
@@ -139,7 +141,87 @@ public sealed class LogoRenderer
         return _cachedBitmap;
     }
 
-    private static TextBlockLayout Layout(LogoProject project)
+    // The caller edits a detached project and commits it only on success.
+    internal string? Fit(LogoProject project, FitTarget target)
+    {
+        var c = project.Canvas;
+        var t = project.Text;
+        var im = project.Image;
+        double width = c.Width - 2 * c.Padding, height = c.Height - 2 * c.Padding;
+        bool pair = target == FitTarget.Pair;
+        double room = width - (pair ? project.LogoGap : 0);
+        const string insufficient = "맞출 공간이 부족합니다. 여백, 간격 또는 최소 글자 크기를 줄여 주세요.";
+        if (room <= 0 || height <= 0) return insufficient;
+        var bitmap = target == FitTarget.Text ? null : ImageSource(im);
+        if (target != FitTarget.Text && bitmap == null) return "이미지를 먼저 불러오세요.";
+
+        double imageWidth = 0;
+        if (bitmap != null)
+        {
+            double maxScale = Math.Min(50, height / bitmap.PixelHeight);
+            imageWidth = Math.Min(room, bitmap.PixelWidth * maxScale);
+        }
+        if (target != FitTarget.Image)
+        {
+            bool first = t.Value.Length > 0, second = t.SecondLine.Length > 0;
+            if (string.IsNullOrWhiteSpace(t.Value) && string.IsNullOrWhiteSpace(t.SecondLine))
+                return "문구를 먼저 입력하세요.";
+            t.UseInkBounds = true;
+            t.MaxWidth = null;
+            double a = t.Size, b = t.SecondSize;
+            double low = 0, high = double.PositiveInfinity;
+            void Limit(double size, double floor)
+            {
+                if (t.AutoShrink) floor = Math.Max(floor, Math.Min(t.MinimumSize, size));
+                low = Math.Max(low, floor / size);
+                high = Math.Min(high, 2048 / size);
+            }
+            if (first) Limit(a, 0.1);
+            if (second) Limit(b, 1);
+            TextBlockLayout Measure(double ratio)
+            {
+                if (first) t.Size = Math.Floor(a * ratio * 100 + 1e-7) / 100;
+                if (second) t.SecondSize = Math.Floor(b * ratio * 100 + 1e-7) / 100;
+                return Layout(project, allowShrink: false);
+            }
+            var minimum = Measure(low);
+            // Reserve at least half for text when the logo is wide, or more for long labels.
+            double budget = Math.Max(room - Math.Min(imageWidth, room / 2), minimum.Width);
+            if (low > high || budget > room || minimum.Height > height) return insufficient;
+            for (int i = 0; i < 24; i++)
+            {
+                double mid = (low + high) / 2;
+                var measured = Measure(mid);
+                if (measured.Width <= budget && measured.Height <= height) low = mid;
+                else high = mid;
+            }
+            var fitted = Measure(low);
+            if (fitted.Width <= 0 || fitted.Height <= 0) return insufficient;
+            imageWidth = Math.Min(imageWidth, room - fitted.Width);
+            t.CenterX = c.Width / 2.0;
+            t.CenterY = c.Height / 2.0;
+        }
+        if (bitmap != null)
+        {
+            double percent = Math.Floor(100000000 * imageWidth / bitmap.PixelWidth + 1e-7) / 1000000;
+            if (percent < 0.001) return insufficient;
+            im.PreserveAspectRatio = true;
+            im.ScaleXPercent = im.ScaleYPercent = percent;
+            im.CenterY = c.Height / 2.0;
+            im.CenterX = c.Width / 2.0;
+            if (pair)
+            {
+                double actual = bitmap.PixelWidth * percent / 100;
+                double textWidth = GetTextBounds(project).Width;
+                im.CenterX = (c.Width - project.LogoGap - textWidth) / 2;
+                t.CenterX = (c.Width + project.LogoGap + actual) / 2;
+                t.MaxWidth = Math.Max(textWidth, room - actual);
+            }
+        }
+        return null;
+    }
+
+    private static TextBlockLayout Layout(LogoProject project, bool allowShrink = true)
     {
         var text = project.Text;
         double availableWidth = Math.Max(1, Math.Min(project.Canvas.Width - 2 * project.Canvas.Padding,
@@ -147,6 +229,7 @@ public sealed class LogoRenderer
         double availableHeight = Math.Max(1, project.Canvas.Height - 2 * project.Canvas.Padding);
         var rows = new List<TextMetrics>();
         double factor = 1, width = 0, height = 0;
+        Rect ink = Rect.Empty;
         for (int attempt = 0; attempt < 5; attempt++)
         {
             rows.Clear();
@@ -160,10 +243,33 @@ public sealed class LogoRenderer
             Add(text.SecondLine, text.SecondSize, text.SecondColor, text.SecondWeight);
             width = rows.Count == 0 ? 0 : rows.Max(r => r.TotalWidth);
             height = rows.Sum(r => r.Height) + Math.Max(0, rows.Count - 1) * text.LineGap;
-            if (!text.AutoShrink || (width <= availableWidth && height <= availableHeight)) break;
+            if (text.UseInkBounds)
+            {
+                ink = MeasureInk(rows, text.LineGap);
+                if (!ink.IsEmpty) { width = ink.Width; height = ink.Height; }
+            }
+            if (!allowShrink || !text.AutoShrink || (width <= availableWidth && height <= availableHeight)) break;
             factor *= Math.Min(availableWidth / Math.Max(1, width), availableHeight / Math.Max(1, height)) * 0.995;
         }
-        return new(rows, width, height, width > availableWidth + 0.01 || height > availableHeight + 0.01);
+        return new(rows, width, height, ink.IsEmpty ? new Point() : ink.TopLeft, width > availableWidth + 0.01 || height > availableHeight + 0.01);
+    }
+
+    private static Rect MeasureInk(List<TextMetrics> rows, double lineGap)
+    {
+        Rect bounds = Rect.Empty;
+        double y = 0;
+        foreach (var row in rows)
+        {
+            double x = 0;
+            foreach (var glyph in row.Glyphs)
+            {
+                var outline = glyph.Text.BuildGeometry(new Point(x, y));
+                bounds.Union(outline.Bounds);
+                x += glyph.Width + row.Spacing;
+            }
+            y += row.Height + lineGap;
+        }
+        return bounds;
     }
 
     public string? OverflowMessage(LogoProject project)
@@ -181,10 +287,10 @@ public sealed class LogoRenderer
     {
         var layout = Layout(project);
         var text = project.Text;
-        double y = text.CenterY - layout.Height / 2;
+        double y = text.CenterY - layout.Height / 2 - layout.Origin.Y;
         foreach (var row in layout.Rows)
         {
-            double x = text.CenterX - layout.Width / 2;
+            double x = text.CenterX - layout.Width / 2 - layout.Origin.X;
             foreach (var glyph in row.Glyphs)
             {
                 dc.DrawText(glyph.Text, new Point(x, y));
@@ -194,7 +300,7 @@ public sealed class LogoRenderer
         }
     }
 
-    private sealed record TextBlockLayout(List<TextMetrics> Rows, double Width, double Height, bool Overflow);
+    private sealed record TextBlockLayout(List<TextMetrics> Rows, double Width, double Height, Point Origin, bool Overflow);
 
     private static TextMetrics BuildTextMetrics(TextSettings text, string value, double size, string color, string weight)
     {

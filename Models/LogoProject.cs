@@ -74,6 +74,7 @@ public sealed class TextSettings
     public double LineGap { get; set; } = 2;
     public double MinimumSize { get; set; } = 9;
     public double? MaxWidth { get; set; }
+    public bool UseInkBounds { get; set; }
     public bool AutoShrink { get; set; } = true;
     public string Value { get; set; } = string.Empty;
     public string FontFamily { get; set; } = "Segoe UI";

@@ -37,6 +37,20 @@ public partial class MainWindow
         SetDocument(p);
     }
 
+    private void FitContent(object sender, RoutedEventArgs e)
+    {
+        var project = ReadProjectFromUi(false);
+        var target = Enum.Parse<FitTarget>((string)((Button)sender).Tag);
+        var error = _renderer.Fit(project, target);
+        if (error != null)
+        {
+            MessageBox.Show(this, error, "여백에 맞춤", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        _selectedElement = target == FitTarget.Image ? SelectedElement.Image : SelectedElement.Text;
+        SetDocument(project);
+    }
+
     private void SetImage(byte[] bytes, string name, string? path = null)
     {
         var project = ReadProjectFromUi();
