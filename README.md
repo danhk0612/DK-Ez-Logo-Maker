@@ -38,6 +38,12 @@ dotnet tool install --global wix --version 5.0.2
 ./Build-Release.ps1
 ```
 
-공식 릴리스는 배포자 계정에서 `./Build-Release.ps1 -SignUpdate`로 생성합니다. 개인 키는 해당 Windows 사용자 CNG 키 저장소의 `DK-Ez-Logo-Maker.Release.v2`에 있습니다. 공개 키는 앱에 포함됩니다. 키를 보유한 환경을 배포용으로 보존해야 합니다. 서명은 앱 내부의 업데이트 검증에 사용됩니다. 결과 폴더 `publish/<버전>`의 MSI, `update.json`, `update.sig`를 버전과 일치하는 `v<버전>` 정식 릴리스에 함께 게시합니다.
+### 업데이트 키 전환과 정식 배포
+
+v2.1.0 이하에서 v2.1.1 이상으로 이동하려면 처음 한 번은 작업을 저장하고 앱을 종료한 뒤 새 MSI를 직접 설치하세요. 이전 앱은 새 업데이트 서명을 검증할 수 없습니다. 업데이트 서명은 앱 내부에서 사용하며 Windows 실행 파일 서명과 별개입니다.
+
+- 최초 전환 시에만 관리자가 GitHub CLI에 로그인한 Windows PC에서 PowerShell 7.4 이상으로 `./Initialize-UpdateKey.ps1`을 실행합니다. 새 RSA 키를 생성하고 Windows 사용자별 암호화 백업을 `%LOCALAPPDATA%\DK Ez Logo Maker\Signing\update-v3.dpapi`에 저장합니다. 이 파일은 다른 PC에서 그대로 복구할 수 없습니다.
+- 스크립트는 `main`만 허용하는 GitHub 환경 `dk-update-v3`에 `DK_UPDATE_KEY_V3`를 등록하고 공개 키만 커밋합니다. 이 커밋으로 첫 배포가 시작됩니다. 저장소에 개인 키나 백업 파일을 넣지 마세요.
+- 후속 배포는 프로젝트와 매니페스트 버전을 올리고 main에 반영한 후 **Actions → Signed Windows release → Run workflow → main**에서 실행합니다. 러너는 MSI를 만들고 업데이트 정보를 서명한 뒤 정상 설치 파일 검증과 변조 거부 테스트를 통과해야 정식 릴리스를 만듭니다. 이미 게시한 태그는 재사용하지 않습니다.
 
 [MIT 라이선스](LICENSE)
