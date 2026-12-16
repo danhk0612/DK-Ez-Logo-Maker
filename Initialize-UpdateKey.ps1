@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+#Requires -Version 7.4
 [CmdletBinding()]
 param([switch]$TestOnly)
 $ErrorActionPreference = 'Stop'
@@ -52,11 +52,15 @@ try {
         $rules = Invoke-GitHub api "$endpoint/deployment-branch-policies" | ConvertFrom-Json
     }
     if ($rules.total_count -ne 1 -or $rules.branch_policies[0].name -ne 'main' -or $rules.branch_policies[0].type -ne 'branch') { throw 'Expected only main branch.' }
+    $marker = Join-Path $dir 'registered-v3.pem'
     $names = Invoke-GitHub secret list --env $envName --repo $repo --json name --jq '.[].name'
     if ($keyName -notin $names) {
         [Convert]::ToBase64String($key) | gh secret set $keyName --env $envName --repo $repo
         if ($LASTEXITCODE) { throw 'Secret registration failed.' }
-    } else { throw 'Signing secret already exists. Check the public key before retrying.' }
+        [IO.File]::WriteAllText($marker,$pem)
+    } elseif (!(Test-Path -LiteralPath $marker) -or [IO.File]::ReadAllText($marker) -cne $pem) {
+        throw 'Signing secret already exists and has no matching local registration record.'
+    }
     $content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($pem + "`n"))
     Invoke-GitHub api -X PUT "repos/$repo/contents/Assets/release-public.pem" -f branch=main -f "sha=$($remote.sha)" -f "content=$content" -f 'message=Activate v3 update signing key and publish 2.1.1' --jq '.commit.html_url'
     Write-Host "https://github.com/$repo/actions/workflows/publish.yml"
